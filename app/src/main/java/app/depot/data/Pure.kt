@@ -121,6 +121,24 @@ object Releases {
     }.replace(Regex("\n{3,}"), "\n\n").trim()
 }
 
+/** Quand relire les versions d'un dépôt (chaque lecture compte dans la limite de GitHub). */
+object RepoCache {
+    /** Délai pendant lequel une version peut encore arriver après un envoi (le script pousse, puis crée la version). */
+    const val SETTLE_MS = 10 * 60_000L
+    /** Relecture de sécurité même sans envoi (version modifiée à la main sur GitHub). */
+    const val MAX_AGE_MS = 24 * 3600_000L
+
+    /**
+     * La lecture gardée vaut encore si le dépôt n'a rien reçu depuis ([pushedNow] identique), si elle a été
+     * faite assez longtemps après cet envoi pour inclure sa version, et si elle a moins d'un jour.
+     */
+    fun reusable(pushedThen: String, pushedNow: String, fetched: Long, now: Long): Boolean {
+        if (pushedNow.isBlank() || pushedThen != pushedNow || fetched <= 0) return false
+        val pushedAt = runCatching { java.time.Instant.parse(pushedNow).toEpochMilli() }.getOrNull() ?: return false
+        return fetched >= pushedAt + SETTLE_MS && now - fetched in 0 until MAX_AGE_MS
+    }
+}
+
 /** Catalogue enregistré (affiché tout de suite à l'ouverture, même sans réseau). */
 object CatalogJson {
     fun encode(list: List<RemoteApp>): String = JSONArray().apply {

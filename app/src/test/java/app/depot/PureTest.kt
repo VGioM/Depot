@@ -1,6 +1,7 @@
 package app.depot
 
 import app.depot.data.CatalogJson
+import app.depot.data.RepoCache
 import app.depot.data.Releases
 import app.depot.data.Status
 import app.depot.data.Versions
@@ -96,5 +97,18 @@ class PureTest {
         assertEquals(emptyList<Any>(), r.changesSince("1.0.2"))
         assertEquals(listOf("1.0.2"), r.changesSince(null).map { it.version })
         assertEquals(r, CatalogJson.decode(CatalogJson.encode(listOf(r)))[0])
+    }
+
+    @Test fun repoCache() {
+        val pushed = "2026-12-03T16:22:28Z"
+        val t = java.time.Instant.parse(pushed).toEpochMilli()
+        // Lue juste après l'envoi : la version peut ne pas être encore publiée → relire
+        assertFalse(RepoCache.reusable(pushed, pushed, t + 60_000, t + 120_000))
+        // Lue 10 min après : valable
+        assertTrue(RepoCache.reusable(pushed, pushed, t + RepoCache.SETTLE_MS, t + RepoCache.SETTLE_MS + 1))
+        // Nouvel envoi depuis : relire
+        assertFalse(RepoCache.reusable(pushed, "2026-12-04T08:00:00Z", t + RepoCache.SETTLE_MS, t + RepoCache.SETTLE_MS + 1))
+        // Plus d'un jour : relire par sécurité
+        assertFalse(RepoCache.reusable(pushed, pushed, t + RepoCache.SETTLE_MS, t + RepoCache.SETTLE_MS + RepoCache.MAX_AGE_MS))
     }
 }

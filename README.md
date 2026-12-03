@@ -18,7 +18,8 @@ Les applis Android de [VGioM](https://github.com/VGioM), installées et tenues �
 | 🌙 **En arrière-plan** | Vérification environ deux fois par jour ; en Wi-Fi, les mises à jour s'installent seules, les autres sont signalées par une notification. |
 | 🧰 **Pratique** | Ouvrir, désinstaller, voir la version sur GitHub ; liste gardée hors connexion ; Dépôt se met lui-même à jour depuis sa propre liste. |
 | ⏱️ **Vérifications espacées** | Délai réglable entre deux vérifications à la main (aucun, 5, 10 ou 15 s), pour ne pas atteindre la limite de GitHub. |
-| 🪶 **Léger** | Les réponses de GitHub sont mises en cache (ETag) : vérifier souvent ne compte pas dans la limite de GitHub. |
+| 🪶 **Léger** | Une vérification ne relit que les dépôts qui ont changé : une seule demande à GitHub par compte suivi, au lieu d'une par appli. |
+| 🔆 **Écran allumé** | Comme un GPS, l'écran reste allumé pendant les téléchargements et installations (réglable) ; la demande d'installation d'Android revient d'elle-même si on a quitté Dépôt. |
 
 ## Installer
 

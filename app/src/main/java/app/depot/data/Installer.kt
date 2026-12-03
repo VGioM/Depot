@@ -127,6 +127,16 @@ class Installer(private val context: Context, private val catalog: Catalog, priv
         }
     }
 
+    /**
+     * Retour dans Dépôt (écran rallumé, appli rouverte) : la confirmation d'Android restée en attente
+     * s'affiche d'elle-même, sans avoir à toucher « Installer ».
+     */
+    fun resumePending() {
+        // Fenêtre jamais affichée (Dépôt en arrière-plan) ou laissée derrière (écran éteint, autre appli ouverte)
+        _tasks.value.filterValues { it == Task.WaitingConfirmation || (it is Task.Installing && it.confirmable) }
+            .keys.firstOrNull()?.let { showConfirmation(it) }
+    }
+
     /** Installation lancée par la vérification en arrière-plan : réussit seulement si Android n'a rien à demander. */
     suspend fun installInBackground(app: RemoteApp): Outcome = install(app, background = true)
 

@@ -106,6 +106,10 @@ fun SettingsScreen(vm: MainViewModel) {
             Toggle("Installer automatiquement en Wi-Fi",
                 "Les mises à jour des applis installées depuis Dépôt s'installent seules. Les autres sont signalées par une notification.",
                 autoInstall, enabled = autoCheck) { vm.prefs.setAutoInstall(it) }
+            val keepOn by vm.prefs.keepScreenOn.collectAsStateWithLifecycle()
+            Toggle("Garder l'écran allumé pendant les installations",
+                "Comme un GPS : l'écran ne s'éteint pas tant qu'une appli se télécharge ou s'installe, pour qu'Android puisse demander l'installation tout de suite.",
+                keepOn) { vm.prefs.setKeepScreenOn(it) }
             val downloads by vm.prefs.downloads.collectAsStateWithLifecycle()
             Column(Modifier.padding(horizontal = 24.dp, vertical = 10.dp)) {
                 Text("Téléchargements simultanés : $downloads", fontSize = 16.sp)

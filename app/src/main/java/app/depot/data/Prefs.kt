@@ -34,6 +34,11 @@ class Prefs(context: Context) {
     val downloads: StateFlow<Int> = _downloads.asStateFlow()
     fun setDownloads(v: Int) { val n = v.coerceIn(1, 6); sp.edit().putInt("downloads", n).apply(); _downloads.value = n }
 
+    private val _keepScreenOn = MutableStateFlow(sp.getBoolean("keepScreenOn", true))
+    /** Écran gardé allumé pendant les téléchargements et installations (Dépôt ouvert). */
+    val keepScreenOn: StateFlow<Boolean> = _keepScreenOn.asStateFlow()
+    fun setKeepScreenOn(v: Boolean) { sp.edit().putBoolean("keepScreenOn", v).apply(); _keepScreenOn.value = v }
+
     private val _cooldown = MutableStateFlow(sp.getInt("cooldown", 10))
     /** Délai minimal entre deux vérifications à la main (0 : aucun), pour ménager la limite de GitHub. */
     val cooldown: StateFlow<Int> = _cooldown.asStateFlow()

@@ -14,6 +14,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -23,8 +24,10 @@ class UserMessage(message: String) : IOException(message)
 
 /**
  * Les applis Android d'un compte GitHub : ses dépôts Kotlin/Java qui publient un APK dans leur
- * dernière version. Réponses gardées avec leur « ETag » : une nouvelle vérification sans
- * changement ne compte pas dans la limite de GitHub (60 demandes par heure sans compte).
+ * dernière version. Sans compte, GitHub n'accepte que 60 demandes par heure, et chacune compte
+ * (même une réponse « inchangé » à l'ETag) : les versions d'un dépôt ne sont donc relues que s'il
+ * a reçu un envoi depuis la dernière lecture (voir [RepoCache]). Une vérification ordinaire coûte
+ * ainsi une seule demande par compte suivi.
  */
 class Catalog(private val context: Context) {
 
@@ -85,8 +88,20 @@ class Catalog(private val context: Context) {
         candidates.map { r ->
             async {
                 val full = r.getString("full_name")
+                val pushed = r.optString("pushed_at")
+                // Dépôt inchangé depuis la dernière lecture : rien à redemander à GitHub
+                val cache = File(dir, "repo-" + full.lowercase().hashCode().toUInt().toString(16) + ".json")
+                runCatching { JSONObject(cache.readText()) }.getOrNull()?.let { c ->
+                    if (RepoCache.reusable(c.optString("pushed"), pushed, c.optLong("fetched"), System.currentTimeMillis()))
+                        return@async if (c.isNull("app")) null else CatalogJson.decode("[" + c.getString("app") + "]").firstOrNull()
+                }
                 val rels = get("https://api.github.com/repos/$full/releases?per_page=30")?.let { JSONArray(it) } ?: return@async null
-                Releases.parseReleases(full, r.optString("name"), r.optString("description"), rels, abis) { tag -> packageOf(full, tag) }
+                val app = Releases.parseReleases(full, r.optString("name"), r.optString("description"), rels, abis) { tag -> packageOf(full, tag) }
+                runCatching {
+                    cache.writeText(JSONObject().put("pushed", pushed).put("fetched", System.currentTimeMillis())
+                        .put("app", app?.let { CatalogJson.encode(listOf(it)).removePrefix("[").removeSuffix("]") } ?: JSONObject.NULL).toString())
+                }
+                app
             }
         }.awaitAll().filterNotNull()
     }
