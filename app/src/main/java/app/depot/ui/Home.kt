@@ -87,6 +87,12 @@ fun HomeScreen(vm: MainViewModel) {
     LaunchedEffect(Unit) { while (true) { delay(30_000); now = System.currentTimeMillis() } }
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(Unit) { vm.messages.collect { snack.showSnackbar(it) } }
+    LaunchedEffect(Unit) { vm.notices.collect { snack.showSnackbar(it) } }
+    // Délai avant la prochaine vérification à la main (compte à rebours)
+    val nextAllowed by vm.nextAllowed.collectAsStateWithLifecycle()
+    var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(nextAllowed) { while (System.currentTimeMillis() < nextAllowed) { tick = System.currentTimeMillis(); delay(250) }; tick = System.currentTimeMillis() }
+    val wait = ((nextAllowed - tick + 999) / 1000).coerceAtLeast(0)
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
@@ -100,6 +106,7 @@ fun HomeScreen(vm: MainViewModel) {
                         Text(
                             when {
                                 refreshing -> "Vérification…"
+                                wait > 0 && lastCheck != 0L -> "Vérifié ${ago(lastCheck, now)} · prochaine possible dans $wait s"
                                 lastCheck == 0L -> "Applis de $owner sur GitHub"
                                 else -> "Vérifié ${ago(lastCheck, now)}"
                             },
@@ -108,24 +115,24 @@ fun HomeScreen(vm: MainViewModel) {
                     }
                 },
                 actions = {
-                    IconButton(onClick = vm::refresh, enabled = !refreshing) { Icon(Icons.Rounded.Refresh, "Vérifier maintenant") }
+                    IconButton(onClick = vm::refreshByHand, enabled = !refreshing && wait == 0L) { Icon(Icons.Rounded.Refresh, "Vérifier maintenant") }
                     IconButton(onClick = { vm.openSettings(true) }) { Icon(Icons.Rounded.Settings, "Réglages") }
                 },
                 scrollBehavior = scroll,
             )
         },
     ) { pad ->
-        PullToRefreshBox(refreshing, onRefresh = vm::refresh, modifier = Modifier.padding(pad).fillMaxSize()) {
+        PullToRefreshBox(refreshing, onRefresh = vm::refreshByHand, modifier = Modifier.padding(pad).fillMaxSize()) {
             val list = rows
             when {
                 list == null && error == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                list.isNullOrEmpty() -> EmptyState(error, owner, vm::refresh)
+                list.isNullOrEmpty() -> EmptyState(error, owner, vm::refreshByHand)
                 else -> {
                     val updates = list.filter { it.status == Status.UPDATE }
                     val installed = list.filter { it.status == Status.UP_TO_DATE || it.status == Status.NEWER }
                     val others = list.filter { it.status == Status.NOT_INSTALLED }
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-                        error?.let { e -> item(key = "error") { Banner(Icons.Rounded.CloudOff, e, "Réessayer", vm::refresh) } }
+                        error?.let { e -> item(key = "error") { Banner(Icons.Rounded.CloudOff, e, "Réessayer", vm::refreshByHand) } }
                         if (!canInstall) item(key = "perm") {
                             Banner(Icons.Rounded.Warning, "Pour installer et mettre à jour, Android doit autoriser Dépôt à installer des applis.",
                                 "Autoriser", vm::openInstallPermission)

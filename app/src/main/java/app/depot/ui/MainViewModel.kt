@@ -65,6 +65,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (System.currentTimeMillis() - prefs.lastCheck.value > 2 * 60_000) refresh()
     }
 
+    private val _notices = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 4)
+    /** Messages de l'écran (vérification trop rapprochée…). */
+    val notices: kotlinx.coroutines.flow.SharedFlow<String> = _notices
+
+    private val _nextAllowed = MutableStateFlow(0L)
+    /** Heure à partir de laquelle une nouvelle vérification à la main est permise. */
+    val nextAllowed: StateFlow<Long> = _nextAllowed.asStateFlow()
+
+    /** Vérification demandée à la main (bouton, tirer vers le bas) : espacée selon le réglage. */
+    fun refreshByHand() {
+        val left = _nextAllowed.value - System.currentTimeMillis()
+        if (left > 0) { _notices.tryEmit("Attends encore ${(left + 999) / 1000} s avant de vérifier à nouveau."); return }
+        refresh()
+    }
+
     fun refresh() {
         if (_refreshing.value) return
         _refreshing.value = true
@@ -76,6 +91,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (t: Throwable) {
                 _error.value = friendly(t)
             } finally {
+                _nextAllowed.value = System.currentTimeMillis() + prefs.cooldown.value * 1000L
                 _refreshing.value = false
             }
         }

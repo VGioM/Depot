@@ -114,6 +114,17 @@ fun SettingsScreen(vm: MainViewModel) {
                 androidx.compose.material3.Slider(downloads.toFloat(), { vm.prefs.setDownloads(Math.round(it)) },
                     valueRange = 1f..6f, steps = 4)
             }
+            val cooldown by vm.prefs.cooldown.collectAsStateWithLifecycle()
+            Column(Modifier.padding(horizontal = 24.dp, vertical = 10.dp)) {
+                Text("Délai entre deux vérifications", fontSize = 16.sp)
+                Text("Évite de vérifier trop souvent à la main : GitHub limite à 60 demandes par heure sans compte.",
+                    fontSize = 13.sp, color = c.onSurfaceVariant)
+                androidx.compose.foundation.layout.Row(Modifier.padding(top = 6.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    listOf(0 to "Aucun", 5 to "5 s", 10 to "10 s", 15 to "15 s").forEach { (v, l) ->
+                        androidx.compose.material3.FilterChip(cooldown == v, { vm.prefs.setCooldown(v) }, label = { Text(l) })
+                    }
+                }
+            }
             if (!notif) Line("Notifications désactivées", "Autorise-les pour être prévenu des nouvelles versions.", "Autoriser") {
                 if (android.os.Build.VERSION.SDK_INT >= 33) askNotif.launch(Manifest.permission.POST_NOTIFICATIONS)
                 else context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)

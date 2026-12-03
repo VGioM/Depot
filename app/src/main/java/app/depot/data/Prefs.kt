@@ -34,6 +34,11 @@ class Prefs(context: Context) {
     val downloads: StateFlow<Int> = _downloads.asStateFlow()
     fun setDownloads(v: Int) { val n = v.coerceIn(1, 6); sp.edit().putInt("downloads", n).apply(); _downloads.value = n }
 
+    private val _cooldown = MutableStateFlow(sp.getInt("cooldown", 10))
+    /** Délai minimal entre deux vérifications à la main (0 : aucun), pour ménager la limite de GitHub. */
+    val cooldown: StateFlow<Int> = _cooldown.asStateFlow()
+    fun setCooldown(v: Int) { sp.edit().putInt("cooldown", v).apply(); _cooldown.value = v }
+
     private val _lastCheck = MutableStateFlow(sp.getLong("lastCheck", 0L))
     val lastCheck: StateFlow<Long> = _lastCheck.asStateFlow()
     fun setLastCheck(v: Long) { sp.edit().putLong("lastCheck", v).apply(); _lastCheck.value = v }
