@@ -1,0 +1,129 @@
+package app.depot.ui
+
+import android.Manifest
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.depot.BuildConfig
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(vm: MainViewModel) {
+    BackHandler { vm.openSettings(false) }
+    val c = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val owner by vm.prefs.owner.collectAsStateWithLifecycle()
+    val autoCheck by vm.prefs.autoCheck.collectAsStateWithLifecycle()
+    val autoInstall by vm.prefs.autoInstall.collectAsStateWithLifecycle()
+    var account by remember(owner) { mutableStateOf(owner) }
+    val focus = LocalFocusManager.current
+    fun notifAllowed() = androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()
+    var notif by remember { mutableStateOf(notifAllowed()) }
+    var canInstall by remember { mutableStateOf(vm.canInstall()) }
+    LifecycleResumeEffect(Unit) { notif = notifAllowed(); canInstall = vm.canInstall(); onPauseOrDispose {} }
+    val askNotif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notif = it }
+
+    Scaffold(topBar = {
+        TopAppBar(title = { Text("Réglages") },
+            navigationIcon = { IconButton(onClick = { vm.openSettings(false) }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Retour") } })
+    }) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState())) {
+            Title("Applis proposées")
+            Text("Dépôt propose les applis Android publiées (avec un APK) par ce compte GitHub, y compris celles qui seront publiées plus tard.",
+                fontSize = 14.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp))
+            Row(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(account, { account = it.trim() }, label = { Text("Compte GitHub") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { focus.clearFocus(); vm.setOwner(account) }),
+                    modifier = Modifier.weight(1f))
+                TextButton(enabled = account.isNotBlank() && account != owner, onClick = { focus.clearFocus(); vm.setOwner(account) }) { Text("Valider") }
+            }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            Title("Mises à jour")
+            Toggle("Vérifier automatiquement", "Environ deux fois par jour, même quand Dépôt est fermé.", autoCheck) { vm.setAutoCheck(it) }
+            Toggle("Installer automatiquement en Wi-Fi",
+                "Les mises à jour des applis installées depuis Dépôt s'installent seules. Les autres sont signalées par une notification.",
+                autoInstall, enabled = autoCheck) { vm.prefs.setAutoInstall(it) }
+            if (!notif) Line("Notifications désactivées", "Autorise-les pour être prévenu des nouvelles versions.", "Autoriser") {
+                if (android.os.Build.VERSION.SDK_INT >= 33) askNotif.launch(Manifest.permission.POST_NOTIFICATIONS)
+                else context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName))
+            }
+            if (!canInstall) Line("Installation d'applis non autorisée", "Android doit autoriser Dépôt à installer des applis.", "Autoriser") {
+                vm.openInstallPermission()
+            }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            Title("À propos")
+            Text("Dépôt ${BuildConfig.VERSION_NAME}", fontSize = 16.sp, modifier = Modifier.padding(horizontal = 24.dp))
+            Text("Ni publicité ni pistage, aucun compte. Internet sert uniquement à lire les versions publiées sur GitHub et à télécharger les applis. " +
+                "Dépôt se met lui-même à jour depuis sa propre liste.",
+                fontSize = 14.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
+            Text("Code source : github.com/VGioM/Depot (GPL 3.0)", fontSize = 14.sp, color = c.primary,
+                modifier = Modifier.fillMaxWidth().clickable { vm.openPage("https://github.com/VGioM/Depot") }.padding(horizontal = 24.dp, vertical = 10.dp))
+        }
+    }
+}
+
+@Composable
+private fun Title(t: String) = Text(t, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary,
+    modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 6.dp))
+
+@Composable
+private fun Toggle(title: String, sub: String, value: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(enabled) { onChange(!value) }.padding(horizontal = 24.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, fontSize = 16.sp, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(sub, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(value && enabled, onChange, enabled = enabled)
+    }
+}
+
+@Composable
+private fun Line(title: String, sub: String, action: String, onAction: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 16.sp)
+            Text(sub, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        TextButton(onClick = onAction) { Text(action) }
+    }
+}

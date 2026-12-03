@@ -1,0 +1,131 @@
+package app.depot.data
+
+import android.content.Context
+import android.os.Build
+import app.depot.BuildConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+/** Erreur à montrer telle quelle (déjà en français). */
+class UserMessage(message: String) : IOException(message)
+
+/**
+ * Les applis Android d'un compte GitHub : ses dépôts Kotlin/Java qui publient un APK dans leur
+ * dernière version. Réponses gardées avec leur « ETag » : une nouvelle vérification sans
+ * changement ne compte pas dans la limite de GitHub (60 demandes par heure sans compte).
+ */
+class Catalog(private val context: Context) {
+
+    val client: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .build()
+    val userAgent = "Depot/${BuildConfig.VERSION_NAME} (+https://github.com/VGioM/Depot)"
+
+    private val dir = File(context.filesDir, "github").apply { mkdirs() }
+    private val saved = File(context.filesDir, "catalog.json")
+
+    private val _apps = MutableStateFlow(load())
+    /** Dernier catalogue connu (vide au tout premier lancement). */
+    val apps: StateFlow<List<RemoteApp>> = _apps.asStateFlow()
+
+    private fun load(): List<RemoteApp> = runCatching { CatalogJson.decode(saved.readText()) }.getOrDefault(emptyList())
+
+    /** Relit GitHub et renvoie le catalogue à jour (exception [UserMessage] si impossible). */
+    suspend fun refresh(owner: String): List<RemoteApp> = withContext(Dispatchers.IO) {
+        val o = owner.trim().ifBlank { error("Aucun compte GitHub indiqué") }
+        val repos = try {
+            JSONArray(get("https://api.github.com/users/$o/repos?per_page=100&type=owner&sort=pushed")
+                ?: throw UserMessage("Compte GitHub « $o » introuvable."))
+        } catch (e: org.json.JSONException) { throw UserMessage("Réponse de GitHub illisible.") }
+        val candidates = (0 until repos.length()).map { repos.getJSONObject(it) }.filter { Releases.isAndroidCandidate(it) }
+        val abis = Build.SUPPORTED_ABIS.toList()
+        val list = coroutineScope {
+            candidates.map { r ->
+                async {
+                    val full = r.getString("full_name")
+                    val rel = get("https://api.github.com/repos/$full/releases/latest")?.let { JSONObject(it) } ?: return@async null
+                    val tag = rel.optString("tag_name").ifBlank { return@async null }
+                    Releases.parseRelease(full, r.optString("name"), r.optString("description"), rel, abis, packageOf(full, tag))
+                }
+            }.awaitAll().filterNotNull()
+        }.sortedBy { it.name.lowercase() }
+        _apps.value = list
+        runCatching {
+            val tmp = File(saved.parentFile, saved.name + ".tmp")
+            tmp.writeText(CatalogJson.encode(list))
+            tmp.renameTo(saved)
+        }
+        list
+    }
+
+    /** Identifiant Android d'une version, lu une fois dans son code (app/build.gradle.kts) puis gardé. */
+    private fun packageOf(repo: String, tag: String): String? {
+        val key = File(dir, "pkg-" + (repo + "@" + tag).hashCode().toUInt().toString(16))
+        if (key.exists()) return key.readText().ifBlank { null }
+        var id: String? = null
+        for (path in listOf("app/build.gradle.kts", "app/build.gradle")) {
+            val text = runCatching { raw("https://raw.githubusercontent.com/$repo/$tag/$path") }.getOrNull() ?: continue
+            id = Releases.applicationId(text)
+            if (id != null) break
+        }
+        // Gardé même s'il est introuvable : on ne relit pas le code à chaque vérification
+        key.writeText(id.orEmpty())
+        return id
+    }
+
+    private fun raw(url: String): String? =
+        client.newCall(Request.Builder().url(url).header("User-Agent", userAgent).build()).execute().use { r ->
+            if (r.isSuccessful) r.body.string() else null
+        }
+
+    /** Requête à l'API GitHub avec cache ETag. Renvoie null si la ressource n'existe pas (404). */
+    private fun get(url: String): String? {
+        val f = File(dir, "api-" + url.hashCode().toUInt().toString(16))
+        val etag = File(f.path + ".etag")
+        val req = Request.Builder().url(url).header("User-Agent", userAgent).header("Accept", "application/vnd.github+json")
+            .apply { if (f.exists() && etag.exists()) header("If-None-Match", etag.readText()) }.build()
+        client.newCall(req).execute().use { r ->
+            when {
+                r.code == 304 -> return f.readText()
+                r.code == 404 -> return null
+                r.code == 403 || r.code == 429 -> {
+                    val reset = r.header("X-RateLimit-Reset")?.toLongOrNull()
+                    if (r.header("X-RateLimit-Remaining") == "0" && reset != null) {
+                        val min = ((reset * 1000 - System.currentTimeMillis()) / 60_000).coerceAtLeast(1)
+                        throw UserMessage("GitHub limite le nombre de vérifications : réessaie dans $min min.")
+                    }
+                    throw UserMessage("GitHub refuse la demande pour l'instant (${r.code}). Réessaie plus tard.")
+                }
+                !r.isSuccessful -> throw UserMessage("GitHub ne répond pas correctement (${r.code}). Réessaie plus tard.")
+            }
+            val body = r.body.string()
+            f.writeText(body)
+            r.header("ETag")?.let { etag.writeText(it) } ?: etag.delete()
+            return body
+        }
+    }
+}
+
+/** Message compréhensible pour une vérification ou un téléchargement qui échoue. */
+fun friendly(t: Throwable): String = when (t) {
+    is UserMessage -> t.message.orEmpty()
+    is java.net.UnknownHostException, is java.net.ConnectException, is java.net.NoRouteToHostException ->
+        "Pas d'accès à Internet. Vérifie ta connexion, ou l'autorisation « Réseau » de Dépôt dans les réglages d'Android."
+    is java.net.SocketTimeoutException -> "La connexion est trop lente ou a été coupée. Réessaie un peu plus tard."
+    is java.io.InterruptedIOException -> "Téléchargement interrompu."
+    else -> t.message ?: t.javaClass.simpleName
+}
