@@ -13,7 +13,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +20,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -35,7 +35,7 @@ import java.util.concurrent.ConcurrentHashMap
  * à la fois). Les applis installées par Dépôt se mettent ensuite à jour sans confirmation
  * (Android 12 et plus) ; sinon Android demande de confirmer.
  */
-class Installer(private val context: Context, private val catalog: Catalog) {
+class Installer(private val context: Context, private val catalog: Catalog, private val maxDownloads: () -> Int) {
 
     /** Où en est une appli (clé : son dépôt). */
     sealed interface Task {
@@ -43,6 +43,8 @@ class Installer(private val context: Context, private val catalog: Catalog) {
         data class Downloading(val done: Long, val total: Long) : Task {
             val progress: Float get() = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
         }
+        /** Téléchargée : attend que l'installation précédente se termine (Android en fait une à la fois). */
+        data object ReadyToInstall : Task
         /** [confirmable] : Android a demandé une confirmation, qu'on peut réafficher si sa fenêtre a disparu. */
         data class Installing(val confirmable: Boolean = false) : Task
         /** Android attend la confirmation (fenêtre fermée sans répondre, ou appli passée en arrière-plan). */
@@ -66,8 +68,9 @@ class Installer(private val context: Context, private val catalog: Catalog) {
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val queue = Channel<RemoteApp>(Channel.UNLIMITED)
+    /** Installations : une à la fois. Téléchargements : plusieurs en même temps (réglage, 1 à 6). */
     private val lock = Mutex()
+    private val downloading = MutableStateFlow(0)
     private val jobs = ConcurrentHashMap<String, Job>()
 
     private class Waiting(val repo: String, val background: Boolean, val result: CompletableDeferred<Outcome>) {
@@ -81,22 +84,29 @@ class Installer(private val context: Context, private val catalog: Catalog) {
             val pi = context.packageManager.packageInstaller
             pi.mySessions.forEach { runCatching { pi.abandonSession(it.sessionId) } }
         }
-        scope.launch {
-            for (app in queue) {
-                val job = launch { lock.withLock { runCatching { install(app, background = false) } } }
-                jobs[app.repo] = job
-                job.join()
-                jobs.remove(app.repo)
-                _tasks.update { it - app.repo }
-            }
+    }
+
+    /** Attend une place de téléchargement libre (au plus [maxDownloads] en même temps). */
+    private suspend fun <T> downloadSlot(block: suspend () -> T): T {
+        while (true) {
+            val limit = maxDownloads().coerceIn(1, 6)
+            downloading.first { it < limit }
+            val cur = downloading.value
+            if (cur < limit && downloading.compareAndSet(cur, cur + 1)) break
         }
+        try { return block() } finally { downloading.update { it - 1 } }
     }
 
     /** Ajoute des applis à installer ou mettre à jour (Dépôt lui-même toujours en dernier : il redémarre). */
     fun enqueue(apps: List<RemoteApp>) {
         val sorted = apps.filter { it.repo !in _tasks.value }.sortedBy { it.packageName == context.packageName }
         _tasks.update { m -> m + sorted.associate { it.repo to Task.Queued } }
-        sorted.forEach { queue.trySend(it) }
+        sorted.forEach { app ->
+            val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) { runCatching { install(app, background = false) } }
+            jobs[app.repo] = job
+            job.invokeOnCompletion { jobs.remove(app.repo, job); _tasks.update { it - app.repo } }
+            job.start()
+        }
     }
 
     /** Annule le téléchargement, l'attente ou la demande de confirmation d'une appli. */
@@ -105,9 +115,7 @@ class Installer(private val context: Context, private val catalog: Catalog) {
             runCatching { context.packageManager.packageInstaller.abandonSession(id) }
             w.result.complete(Outcome.Canceled)
         }
-        val job = jobs[repo]
-        if (job != null) job.cancel()
-        else _tasks.update { it - repo } // encore dans la file : sera ignorée
+        jobs[repo]?.cancel() ?: _tasks.update { it - repo }
     }
 
     /** Remontre la fenêtre de confirmation d'Android (fermée sans répondre). */
@@ -120,15 +128,18 @@ class Installer(private val context: Context, private val catalog: Catalog) {
     }
 
     /** Installation lancée par la vérification en arrière-plan : réussit seulement si Android n'a rien à demander. */
-    suspend fun installInBackground(app: RemoteApp): Outcome = lock.withLock { install(app, background = true) }
+    suspend fun installInBackground(app: RemoteApp): Outcome = install(app, background = true)
 
     private suspend fun install(app: RemoteApp, background: Boolean): Outcome = withContext(Dispatchers.IO) {
-        // Annulée pendant qu'elle attendait dans la file
-        if (!background && app.repo !in _tasks.value) return@withContext Outcome.Canceled
         val outcome = try {
-            val file = download(app)
-            set(app.repo, Task.Installing())
-            commit(app, file, background)
+            val file = downloadSlot { download(app) }
+            set(app.repo, Task.ReadyToInstall)
+            // Dépôt lui-même en dernier : son installation le redémarre et couperait les autres
+            if (app.packageName == context.packageName) while (jobs.keys.any { it != app.repo }) kotlinx.coroutines.delay(300)
+            lock.withLock {
+                set(app.repo, Task.Installing())
+                commit(app, file, background)
+            }
         } catch (e: kotlinx.coroutines.CancellationException) {
             Outcome.Canceled
         } catch (t: Throwable) {

@@ -273,6 +273,8 @@ fun TaskLine(vm: MainViewModel, row: Row) {
             Text("Installation…", fontSize = 13.sp, color = c.primary, modifier = Modifier.weight(1f))
             if (t.confirmable) TextButton(onClick = { vm.showConfirmation(row) }) { Text("Afficher la confirmation", fontSize = 13.sp) }
         }
+        Installer.Task.ReadyToInstall -> Text("Téléchargée · installation juste après celle en cours", fontSize = 13.sp, color = c.onSurfaceVariant,
+            modifier = Modifier.padding(start = 64.dp, top = 6.dp))
         Installer.Task.WaitingConfirmation -> Row(Modifier.padding(start = 64.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Android attend ta confirmation", fontSize = 13.sp, color = c.primary, modifier = Modifier.weight(1f))
             TextButton(onClick = { vm.showConfirmation(row) }) { Text("Confirmer", fontSize = 13.sp) }

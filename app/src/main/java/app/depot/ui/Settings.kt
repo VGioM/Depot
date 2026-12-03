@@ -82,6 +82,14 @@ fun SettingsScreen(vm: MainViewModel) {
             Toggle("Installer automatiquement en Wi-Fi",
                 "Les mises à jour des applis installées depuis Dépôt s'installent seules. Les autres sont signalées par une notification.",
                 autoInstall, enabled = autoCheck) { vm.prefs.setAutoInstall(it) }
+            val downloads by vm.prefs.downloads.collectAsStateWithLifecycle()
+            Column(Modifier.padding(horizontal = 24.dp, vertical = 10.dp)) {
+                Text("Téléchargements simultanés : $downloads", fontSize = 16.sp)
+                Text("Plusieurs applis se téléchargent en même temps ; Android les installe ensuite une par une.",
+                    fontSize = 13.sp, color = c.onSurfaceVariant)
+                androidx.compose.material3.Slider(downloads.toFloat(), { vm.prefs.setDownloads(Math.round(it)) },
+                    valueRange = 1f..6f, steps = 4)
+            }
             if (!notif) Line("Notifications désactivées", "Autorise-les pour être prévenu des nouvelles versions.", "Autoriser") {
                 if (android.os.Build.VERSION.SDK_INT >= 33) askNotif.launch(Manifest.permission.POST_NOTIFICATIONS)
                 else context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)

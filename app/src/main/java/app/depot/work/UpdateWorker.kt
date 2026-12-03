@@ -24,6 +24,8 @@ import app.depot.data.Installer
 import app.depot.data.Status
 import app.depot.data.Versions
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 
 /**
  * Vérification en arrière-plan (environ deux fois par jour) : installe en Wi-Fi les mises à jour
@@ -41,8 +43,12 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val remaining = updates.toMutableList()
         val installed = ArrayList<String>()
         if (app.prefs.autoInstall.value && unmetered(app)) {
-            for (a in updates) {
-                if (app.installer.installInBackground(a) == Installer.Outcome.Success) {
+            val (self, others) = updates.partition { it.packageName == app.packageName }
+            suspend fun run(list: List<app.depot.data.RemoteApp>) = kotlinx.coroutines.coroutineScope {
+                list.map { a -> async { a to app.installer.installInBackground(a) } }.awaitAll()
+            }
+            for ((a, outcome) in run(others) + run(self)) {
+                if (outcome == Installer.Outcome.Success) {
                     remaining -= a; installed += (Installed.label(app, a.packageName) ?: a.name) + " " + a.version
                 }
             }

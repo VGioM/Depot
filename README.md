@@ -13,6 +13,7 @@ Les applis Android de [VGioM](https://github.com/VGioM), installées et tenues �
 | 📦 **Toutes les applis** | Dépôt lit les dépôts Kotlin/Java du compte GitHub qui publient un APK : Fichiers, MéloDyx, Nuage, Pellicule… et toutes celles qui seront publiées plus tard, sans rien changer. |
 | 🔄 **Mises à jour** | Version installée et dernière version côte à côte, « Mettre à jour » ou « Tout mettre à jour », nouveautés de chaque version. |
 | 📊 **Progression** | Pourcentage et barre pendant le téléchargement, puis « Installation… » jusqu'à la confirmation d'Android. Annulable à tout moment. |
+| ⚡ **En parallèle** | Jusqu'à 6 applis téléchargées en même temps (réglable de 1 à 6) ; chacune s'installe dès qu'elle est prête, Android les installant une par une. |
 | 🤫 **Sans confirmation** | Une fois une appli installée par Dépôt, Android accepte ses mises à jour suivantes sans demander (Android 12 et plus). |
 | 🌙 **En arrière-plan** | Vérification environ deux fois par jour ; en Wi-Fi, les mises à jour s'installent seules, les autres sont signalées par une notification. |
 | 🧰 **Pratique** | Ouvrir, désinstaller, voir la version sur GitHub ; liste gardée hors connexion ; Dépôt se met lui-même à jour depuis sa propre liste. |

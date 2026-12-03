@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 class DepotApp : Application() {
     val prefs by lazy { Prefs(this) }
     val catalog by lazy { Catalog(this) }
-    val installer by lazy { Installer(this, catalog) }
+    val installer by lazy { Installer(this, catalog) { prefs.downloads.value } }
 
     private val _packagesChanged = MutableStateFlow(0)
     /** Change à chaque appli installée, mise à jour ou désinstallée : l'écran relit les versions. */

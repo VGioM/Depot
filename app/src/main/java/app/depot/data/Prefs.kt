@@ -25,6 +25,11 @@ class Prefs(context: Context) {
     val autoInstall: StateFlow<Boolean> = _autoInstall.asStateFlow()
     fun setAutoInstall(v: Boolean) { sp.edit().putBoolean("autoInstall", v).apply(); _autoInstall.value = v }
 
+    private val _downloads = MutableStateFlow(sp.getInt("downloads", 6).coerceIn(1, 6))
+    /** Nombre de téléchargements en même temps (1 à 6). */
+    val downloads: StateFlow<Int> = _downloads.asStateFlow()
+    fun setDownloads(v: Int) { val n = v.coerceIn(1, 6); sp.edit().putInt("downloads", n).apply(); _downloads.value = n }
+
     private val _lastCheck = MutableStateFlow(sp.getLong("lastCheck", 0L))
     val lastCheck: StateFlow<Long> = _lastCheck.asStateFlow()
     fun setLastCheck(v: Long) { sp.edit().putLong("lastCheck", v).apply(); _lastCheck.value = v }
