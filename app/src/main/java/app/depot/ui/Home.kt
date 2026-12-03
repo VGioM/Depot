@@ -76,7 +76,8 @@ fun HomeScreen(vm: MainViewModel) {
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val lastCheck by vm.prefs.lastCheck.collectAsStateWithLifecycle()
-    val owner by vm.prefs.owner.collectAsStateWithLifecycle()
+    val owners by vm.prefs.owners.collectAsStateWithLifecycle()
+    val owner = owners.joinToString(", ").ifBlank { "personne" }
     var detail by remember { mutableStateOf<String?>(null) }
     // Autorisation d'installer : relue à chaque retour dans l'appli (on revient des réglages d'Android)
     var canInstall by remember { mutableStateOf(vm.canInstall()) }

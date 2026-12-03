@@ -42,6 +42,7 @@ class PureTest {
     @Test fun candidates() {
         assertTrue(Releases.isAndroidCandidate(JSONObject("""{"language":"Kotlin","fork":false,"archived":false}""")))
         assertFalse(Releases.isAndroidCandidate(JSONObject("""{"language":"Swift"}""")))
+        assertTrue(Releases.isAndroidCandidate(JSONObject("""{"language":"Dart"}""")))
         assertFalse(Releases.isAndroidCandidate(JSONObject("""{"language":"Kotlin","fork":true}""")))
         assertFalse(Releases.isAndroidCandidate(JSONObject("""{"language":"Kotlin","archived":true}""")))
     }
@@ -68,5 +69,16 @@ class PureTest {
         assertEquals("217 Mo", app.depot.data.formatBytes(216_594_000))
         assertEquals("12 Ko", app.depot.data.formatBytes(11_500))
         assertEquals("—", app.depot.data.formatBytes(0))
+    }
+
+    @Test fun accounts() {
+        val a = app.depot.data.Accounts
+        assertEquals("VGioM", a.normalize("  @VGioM "))
+        assertEquals("octo-cat", a.normalize("https://github.com/octo-cat/Depot"))
+        assertEquals("octo-cat", a.normalize("github.com/octo-cat"))
+        assertNull(a.normalize("pas un nom"))
+        assertNull(a.normalize("-tiret"))
+        assertEquals(listOf("VGioM", "b"), a.add(a.add(listOf("VGioM"), "b"), "vgiom"))
+        assertEquals(listOf("a", "b"), a.decode(a.encode(listOf("a", "b"))))
     }
 }

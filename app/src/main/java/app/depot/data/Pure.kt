@@ -64,7 +64,7 @@ object Releases {
     /** Dépôts susceptibles d'être des applis Android (les autres ne sont pas interrogés). */
     fun isAndroidCandidate(repo: JSONObject): Boolean =
         !repo.optBoolean("fork") && !repo.optBoolean("archived") &&
-            repo.optString("language") in setOf("Kotlin", "Java")
+            repo.optString("language") in setOf("Kotlin", "Java", "Dart")
 
     /** Lit la réponse « dernière version » de GitHub. */
     fun parseRelease(repo: String, name: String, description: String, json: JSONObject, abis: List<String>, packageName: String?): RemoteApp? {
@@ -113,6 +113,21 @@ object CatalogJson {
                 o.optString("version"), o.optString("notes"), o.optString("apk"), o.optLong("size"), o.optLong("published"), o.optString("page"))
         }
     }
+}
+
+object Accounts {
+    /** Nom de compte GitHub tapé ou collé (« @nom », lien du profil…) → « nom », ou null s'il n'est pas valide. */
+    fun normalize(input: String): String? {
+        val t = input.trim().removePrefix("@").replace(Regex("""^(https?://)?(www\.)?github\.com/""", RegexOption.IGNORE_CASE), "")
+            .substringBefore('/').trim()
+        return t.takeIf { Regex("""^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$""").matches(it) }
+    }
+
+    /** Ajoute un compte (sans doublon, majuscules ignorées). */
+    fun add(list: List<String>, name: String): List<String> = if (list.any { it.equals(name, true) }) list else list + name
+
+    fun encode(list: List<String>): String = JSONArray(list).toString()
+    fun decode(s: String): List<String> = JSONArray(s).let { a -> (0 until a.length()).map { a.getString(it) } }
 }
 
 fun formatBytes(b: Long): String = when {

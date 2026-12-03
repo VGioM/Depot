@@ -44,32 +44,53 @@ class Catalog(private val context: Context) {
 
     private fun load(): List<RemoteApp> = runCatching { CatalogJson.decode(saved.readText()) }.getOrDefault(emptyList())
 
-    /** Relit GitHub et renvoie le catalogue à jour (exception [UserMessage] si impossible). */
-    suspend fun refresh(owner: String): List<RemoteApp> = withContext(Dispatchers.IO) {
-        val o = owner.trim().ifBlank { error("Aucun compte GitHub indiqué") }
-        val repos = try {
-            JSONArray(get("https://api.github.com/users/$o/repos?per_page=100&type=owner&sort=pushed")
-                ?: throw UserMessage("Compte GitHub « $o » introuvable."))
-        } catch (e: org.json.JSONException) { throw UserMessage("Réponse de GitHub illisible.") }
-        val candidates = (0 until repos.length()).map { repos.getJSONObject(it) }.filter { Releases.isAndroidCandidate(it) }
-        val abis = Build.SUPPORTED_ABIS.toList()
-        val list = coroutineScope {
-            candidates.map { r ->
-                async {
-                    val full = r.getString("full_name")
-                    val rel = get("https://api.github.com/repos/$full/releases/latest")?.let { JSONObject(it) } ?: return@async null
-                    val tag = rel.optString("tag_name").ifBlank { return@async null }
-                    Releases.parseRelease(full, r.optString("name"), r.optString("description"), rel, abis, packageOf(full, tag))
-                }
-            }.awaitAll().filterNotNull()
-        }.sortedBy { it.name.lowercase() }
+    /** Résultat d'une vérification : les applis, et les comptes qui n'ont pas pu être lus. */
+    data class Refresh(val apps: List<RemoteApp>, val problems: List<String>)
+
+    /**
+     * Relit GitHub pour chaque compte suivi. Un compte illisible n'empêche pas les autres : ses applis
+     * déjà connues restent affichées et le problème est signalé. Exception seulement si aucun ne répond.
+     */
+    suspend fun refresh(owners: List<String>): Refresh = withContext(Dispatchers.IO) {
+        if (owners.isEmpty()) throw UserMessage("Aucun compte GitHub suivi : ajoute-en un dans les réglages.")
+        val results = coroutineScope { owners.map { o -> async { o to runCatching { appsOf(o) } } }.awaitAll() }
+        val failed = results.filter { it.second.isFailure }
+        if (failed.size == results.size) throw failed.first().second.exceptionOrNull()!!
+        val previous = _apps.value
+        val list = results.flatMap { (o, r) ->
+            r.getOrElse { previous.filter { it.repo.substringBefore('/').equals(o, ignoreCase = true) } }
+        }.distinctBy { it.repo.lowercase() }.sortedBy { it.name.lowercase() }
         _apps.value = list
         runCatching {
             val tmp = File(saved.parentFile, saved.name + ".tmp")
             tmp.writeText(CatalogJson.encode(list))
             tmp.renameTo(saved)
         }
-        list
+        Refresh(list, failed.map { (o, r) -> "$o : " + friendly(r.exceptionOrNull()!!) })
+    }
+
+    /** Retire tout de suite les applis d'un compte qu'on ne suit plus. */
+    fun forget(owner: String) {
+        val list = _apps.value.filterNot { it.repo.substringBefore('/').equals(owner, ignoreCase = true) }
+        _apps.value = list
+        runCatching { saved.writeText(CatalogJson.encode(list)) }
+    }
+
+    private suspend fun appsOf(owner: String): List<RemoteApp> = coroutineScope {
+        val repos = try {
+            JSONArray(get("https://api.github.com/users/$owner/repos?per_page=100&type=owner&sort=pushed")
+                ?: throw UserMessage("compte introuvable sur GitHub."))
+        } catch (e: org.json.JSONException) { throw UserMessage("réponse de GitHub illisible.") }
+        val candidates = (0 until repos.length()).map { repos.getJSONObject(it) }.filter { Releases.isAndroidCandidate(it) }
+        val abis = Build.SUPPORTED_ABIS.toList()
+        candidates.map { r ->
+            async {
+                val full = r.getString("full_name")
+                val rel = get("https://api.github.com/repos/$full/releases/latest")?.let { JSONObject(it) } ?: return@async null
+                val tag = rel.optString("tag_name").ifBlank { return@async null }
+                Releases.parseRelease(full, r.optString("name"), r.optString("description"), rel, abis, packageOf(full, tag))
+            }
+        }.awaitAll().filterNotNull()
     }
 
     /** Identifiant Android d'une version, lu une fois dans son code (app/build.gradle.kts) puis gardé. */
@@ -77,7 +98,7 @@ class Catalog(private val context: Context) {
         val key = File(dir, "pkg-" + (repo + "@" + tag).hashCode().toUInt().toString(16))
         if (key.exists()) return key.readText().ifBlank { null }
         var id: String? = null
-        for (path in listOf("app/build.gradle.kts", "app/build.gradle")) {
+        for (path in listOf("app/build.gradle.kts", "app/build.gradle", "android/app/build.gradle.kts", "android/app/build.gradle")) {
             val text = runCatching { raw("https://raw.githubusercontent.com/$repo/$tag/$path") }.getOrNull() ?: continue
             id = Releases.applicationId(text)
             if (id != null) break

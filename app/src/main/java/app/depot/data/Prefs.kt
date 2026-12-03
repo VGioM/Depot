@@ -10,10 +10,14 @@ import kotlinx.coroutines.flow.asStateFlow
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("depot", Context.MODE_PRIVATE)
 
-    private val _owner = MutableStateFlow(sp.getString("owner", null) ?: BuildConfig.DEFAULT_OWNER)
-    /** Compte GitHub dont les applis sont proposées. */
-    val owner: StateFlow<String> = _owner.asStateFlow()
-    fun setOwner(v: String) { val t = v.trim(); sp.edit().putString("owner", t).apply(); _owner.value = t }
+    private val _owners = MutableStateFlow(
+        sp.getString("owners", null)?.let { runCatching { Accounts.decode(it) }.getOrNull() }
+            // Versions 1.0.x : un seul compte
+            ?: listOfNotNull((sp.getString("owner", null) ?: BuildConfig.DEFAULT_OWNER).ifBlank { null })
+    )
+    /** Comptes GitHub suivis : leurs applis Android sont proposées. */
+    val owners: StateFlow<List<String>> = _owners.asStateFlow()
+    fun setOwners(v: List<String>) { sp.edit().putString("owners", Accounts.encode(v)).apply(); _owners.value = v }
 
     private val _autoCheck = MutableStateFlow(sp.getBoolean("autoCheck", true))
     /** Vérifie régulièrement en arrière-plan et prévient par une notification. */

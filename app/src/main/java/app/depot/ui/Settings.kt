@@ -16,6 +16,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -50,31 +52,53 @@ fun SettingsScreen(vm: MainViewModel) {
     BackHandler { vm.openSettings(false) }
     val c = MaterialTheme.colorScheme
     val context = LocalContext.current
-    val owner by vm.prefs.owner.collectAsStateWithLifecycle()
+    val owners by vm.prefs.owners.collectAsStateWithLifecycle()
     val autoCheck by vm.prefs.autoCheck.collectAsStateWithLifecycle()
     val autoInstall by vm.prefs.autoInstall.collectAsStateWithLifecycle()
-    var account by remember(owner) { mutableStateOf(owner) }
+    var account by remember { mutableStateOf("") }
+    var accountError by remember { mutableStateOf<String?>(null) }
+    var removing by remember { mutableStateOf<String?>(null) }
     val focus = LocalFocusManager.current
+    fun add() { accountError = vm.addOwner(account); if (accountError == null) { account = ""; focus.clearFocus() } }
     fun notifAllowed() = androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()
     var notif by remember { mutableStateOf(notifAllowed()) }
     var canInstall by remember { mutableStateOf(vm.canInstall()) }
     LifecycleResumeEffect(Unit) { notif = notifAllowed(); canInstall = vm.canInstall(); onPauseOrDispose {} }
     val askNotif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notif = it }
 
+    removing?.let { o ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text("Ne plus suivre « $o » ?") },
+            text = { Text("Ses applis disparaissent de la liste de Dépôt. Celles déjà installées restent sur le téléphone.") },
+            confirmButton = { TextButton(onClick = { vm.removeOwner(o); removing = null }) { Text("Ne plus suivre", color = c.error) } },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text("Annuler") } },
+        )
+    }
     Scaffold(topBar = {
         TopAppBar(title = { Text("Réglages") },
             navigationIcon = { IconButton(onClick = { vm.openSettings(false) }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Retour") } })
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState())) {
-            Title("Applis proposées")
-            Text("Dépôt propose les applis Android publiées (avec un APK) par ce compte GitHub, y compris celles qui seront publiées plus tard.",
+            Title("Comptes GitHub suivis")
+            Text("Dépôt propose les applis Android publiées (avec un APK) par ces comptes, y compris celles qui seront publiées plus tard.",
                 fontSize = 14.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp))
+            owners.forEach { o ->
+                Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Person, null, tint = c.onSurfaceVariant)
+                    Text(o, fontSize = 16.sp, modifier = Modifier.weight(1f).padding(start = 16.dp))
+                    IconButton(onClick = { removing = o }) { Icon(Icons.Rounded.Close, "Ne plus suivre $o") }
+                }
+            }
+            if (owners.isEmpty()) Text("Aucun compte suivi.", fontSize = 15.sp, color = c.error, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             Row(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(account, { account = it.trim() }, label = { Text("Compte GitHub") }, singleLine = true,
+                OutlinedTextField(account, { account = it; accountError = null }, label = { Text("Ajouter un compte") },
+                    placeholder = { Text("nom ou lien du profil") }, singleLine = true, isError = accountError != null,
+                    supportingText = accountError?.let { e -> { Text(e) } },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { focus.clearFocus(); vm.setOwner(account) }),
+                    keyboardActions = KeyboardActions(onDone = { add() }),
                     modifier = Modifier.weight(1f))
-                TextButton(enabled = account.isNotBlank() && account != owner, onClick = { focus.clearFocus(); vm.setOwner(account) }) { Text("Valider") }
+                TextButton(enabled = account.isNotBlank(), onClick = { add() }) { Text("Ajouter") }
             }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Title("Mises à jour")

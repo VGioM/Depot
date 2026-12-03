@@ -7,6 +7,7 @@ import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.depot.DepotApp
+import app.depot.data.Accounts
 import app.depot.data.Installed
 import app.depot.data.Installer
 import app.depot.data.RemoteApp
@@ -69,9 +70,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _refreshing.value = true
         viewModelScope.launch {
             try {
-                app.catalog.refresh(prefs.owner.value)
+                val r = app.catalog.refresh(prefs.owners.value)
                 prefs.setLastCheck(System.currentTimeMillis())
-                _error.value = null
+                _error.value = r.problems.takeIf { it.isNotEmpty() }?.joinToString("\n", prefix = "Compte non lu — ")
             } catch (t: Throwable) {
                 _error.value = friendly(t)
             } finally {
@@ -106,9 +107,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         app.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${app.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    fun setOwner(owner: String) {
-        if (owner.trim() == prefs.owner.value) return
-        prefs.setOwner(owner)
+    /** Ajoute un compte suivi ; renvoie un message d'erreur si le nom n'est pas valable. */
+    fun addOwner(input: String): String? {
+        val name = Accounts.normalize(input) ?: return "Nom de compte GitHub non valable."
+        if (prefs.owners.value.any { it.equals(name, true) }) return "« $name » est déjà suivi."
+        prefs.setOwners(Accounts.add(prefs.owners.value, name))
+        refresh()
+        return null
+    }
+
+    fun removeOwner(name: String) {
+        prefs.setOwners(prefs.owners.value.filterNot { it == name })
+        app.catalog.forget(name)
+        // Ses applis disparaissent de la liste tout de suite (celles installées restent sur le téléphone)
         refresh()
     }
 

@@ -10,7 +10,7 @@ Les applis Android de [VGioM](https://github.com/VGioM), installées et tenues �
 
 | | |
 |---|---|
-| 📦 **Toutes les applis** | Dépôt lit les dépôts Kotlin/Java du compte GitHub qui publient un APK : Fichiers, MéloDyx, Nuage, Pellicule… et toutes celles qui seront publiées plus tard, sans rien changer. |
+| 📦 **Toutes les applis** | Dépôt lit les dépôts Kotlin, Java ou Flutter des comptes GitHub suivis (à ajouter ou retirer dans les réglages) qui publient un APK : Fichiers, MéloDyx, Nuage, Pellicule… et toutes celles qui seront publiées plus tard, sans rien changer. |
 | 🔄 **Mises à jour** | Version installée et dernière version côte à côte, « Mettre à jour » ou « Tout mettre à jour », nouveautés de chaque version. |
 | 📊 **Progression** | Pourcentage et barre pendant le téléchargement, puis « Installation… » jusqu'à la confirmation d'Android. Annulable à tout moment. |
 | ⚡ **En parallèle** | Jusqu'à 6 applis téléchargées en même temps (réglable de 1 à 6) ; chacune s'installe dès qu'elle est prête, Android les installant une par une. |
@@ -25,7 +25,7 @@ Télécharge l'APK de la [dernière version](https://github.com/VGioM/Depot/rele
 
 ## Pour les applis publiées
 
-Une appli apparaît dans Dépôt si son dépôt GitHub (public, en Kotlin ou Java) a une release avec un fichier `.apk`. L'identifiant Android est lu dans `app/build.gradle.kts` (`applicationId`). Avec un APK par architecture, Dépôt choisit celui du téléphone (`…-arm64-v8a.apk`).
+Une appli apparaît dans Dépôt si son dépôt GitHub (public, en Kotlin, Java ou Flutter) a une release avec un fichier `.apk`. L'identifiant Android est lu dans `app/build.gradle.kts` ou `android/app/build.gradle(.kts)` (`applicationId`). Avec un APK par architecture, Dépôt choisit celui du téléphone (`…-arm64-v8a.apk`).
 
 ## Compiler
 
