@@ -14,7 +14,6 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -86,9 +85,8 @@ class Catalog(private val context: Context) {
         candidates.map { r ->
             async {
                 val full = r.getString("full_name")
-                val rel = get("https://api.github.com/repos/$full/releases/latest")?.let { JSONObject(it) } ?: return@async null
-                val tag = rel.optString("tag_name").ifBlank { return@async null }
-                Releases.parseRelease(full, r.optString("name"), r.optString("description"), rel, abis, packageOf(full, tag))
+                val rels = get("https://api.github.com/repos/$full/releases?per_page=30")?.let { JSONArray(it) } ?: return@async null
+                Releases.parseReleases(full, r.optString("name"), r.optString("description"), rels, abis) { tag -> packageOf(full, tag) }
             }
         }.awaitAll().filterNotNull()
     }

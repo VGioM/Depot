@@ -57,9 +57,23 @@ fun DetailSheet(vm: MainViewModel, row: Row, onDismiss: () -> Unit) {
                 Status.NOT_INSTALLED -> if (row.app.packageName == null) "Dépôt ne sait pas reconnaître cette appli une fois installée" else "Pas installée"
                 else -> "Version ${row.installed?.version}" + (row.installed?.updatedAt?.let { " · mise à jour le " + date.format(Date(it)) } ?: "")
             })
-            if (row.app.notes.isNotBlank()) {
-                Text("Nouveautés de la ${row.app.version}", fontSize = 13.sp, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp))
-                SelectionContainer { Text(row.app.notes, fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 4.dp)) }
+            val changes = row.app.changesSince(row.installed?.version).filter { it.notes.isNotBlank() || row.status == Status.UPDATE }
+            if (changes.isNotEmpty()) {
+                Text(
+                    when {
+                        row.status == Status.UPDATE && changes.size > 1 -> "Ce qu'apporte la mise à jour (${changes.size} versions depuis la ${row.installed?.version})"
+                        row.status == Status.UPDATE -> "Ce qu'apporte la mise à jour"
+                        else -> "Nouveautés de la ${row.app.version}"
+                    },
+                    fontSize = 13.sp, color = c.primary, modifier = Modifier.padding(top = 12.dp))
+                SelectionContainer {
+                    Column {
+                        changes.forEach { v ->
+                            if (changes.size > 1) Text("Version ${v.version}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+                            Text(v.notes.ifBlank { "Pas de notes pour cette version." }, fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 2.dp))
+                        }
+                    }
+                }
             }
             Spacer(Modifier.height(20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

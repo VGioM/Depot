@@ -224,8 +224,21 @@ private fun AppRow(vm: MainViewModel, row: Row, onClick: () -> Unit) {
             Spacer(Modifier.width(8.dp))
             Action(vm, row)
         }
+        // Aperçu de ce qu'apporte la mise à jour (tout le détail en touchant la ligne)
+        if (row.status == Status.UPDATE && row.task == null) {
+            val lines = remember(row.app, row.installed?.version) { changesPreview(row) }
+            if (lines.isNotEmpty()) Text(lines, fontSize = 13.sp, color = c.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 64.dp, top = 4.dp))
+        }
         TaskLine(vm, row)
     }
+}
+
+/** Les premières nouveautés depuis la version installée, en une ligne par point. */
+fun changesPreview(row: Row): String {
+    val changes = row.app.changesSince(row.installed?.version)
+    val points = changes.flatMap { it.notes.lines() }.map { it.trim().removePrefix("• ").trim() }.filter { it.isNotBlank() }
+    return points.joinToString("\n") { "• $it" }
 }
 
 fun statusLine(row: Row): String {

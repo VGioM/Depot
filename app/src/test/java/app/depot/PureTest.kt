@@ -81,4 +81,20 @@ class PureTest {
         assertEquals(listOf("VGioM", "b"), a.add(a.add(listOf("VGioM"), "b"), "vgiom"))
         assertEquals(listOf("a", "b"), a.decode(a.encode(listOf("a", "b"))))
     }
+
+    @Test fun historyAndChanges() {
+        val arr = org.json.JSONArray("""[
+            {"tag_name":"v1.0.2","body":"- Comptes","assets":[{"name":"Depot-1.0.2.apk","browser_download_url":"u2","size":3}]},
+            {"tag_name":"v1.1.0","body":"pré","prerelease":true,"assets":[{"name":"x.apk"}]},
+            {"tag_name":"v1.0.1","body":"- Parallèle","assets":[{"name":"Depot-1.0.1.apk","browser_download_url":"u1","size":3}]},
+            {"tag_name":"v1.0.0","body":"Première","assets":[{"name":"Depot-1.0.0.apk","browser_download_url":"u0","size":3}]}]""")
+        val r = Releases.parseReleases("VGioM/Depot", "Depot", "", arr, listOf("arm64-v8a")) { "app.depot" }!!
+        assertEquals("1.0.2", r.version)
+        assertEquals("u2", r.apkUrl)
+        assertEquals(listOf("1.0.2", "1.0.1"), r.changesSince("1.0.0").map { it.version })
+        assertEquals("• Parallèle", r.changesSince("1.0.0")[1].notes)
+        assertEquals(emptyList<Any>(), r.changesSince("1.0.2"))
+        assertEquals(listOf("1.0.2"), r.changesSince(null).map { it.version })
+        assertEquals(r, CatalogJson.decode(CatalogJson.encode(listOf(r)))[0])
+    }
 }

@@ -15,7 +15,18 @@ data class RemoteApp(
     val apkSize: Long,
     val published: Long,       // date de publication (ms)
     val page: String,          // page de la version sur GitHub
-)
+    /** Versions publiées (la plus récente d'abord) et leurs notes : pour dire ce qu'apporte la mise à jour. */
+    val history: List<VersionNotes> = emptyList(),
+) {
+    /** Nouveautés depuis [installed] (toutes les versions plus récentes), ou les notes de la dernière si pas installée. */
+    fun changesSince(installed: String?): List<VersionNotes> =
+        if (installed == null) history.take(1).ifEmpty { listOf(VersionNotes(version, notes)) }
+        else history.filter { Versions.compare(it.version, installed) > 0 }.ifEmpty {
+            if (Versions.compare(version, installed) > 0) listOf(VersionNotes(version, notes)) else emptyList()
+        }
+}
+
+data class VersionNotes(val version: String, val notes: String)
 
 /** Ce que l'appli est sur ce téléphone par rapport à sa dernière version. */
 enum class Status { NOT_INSTALLED, UPDATE, UP_TO_DATE, NEWER }
@@ -83,6 +94,22 @@ object Releases {
         )
     }
 
+    /**
+     * Liste des versions d'un dépôt (réponse « releases » de GitHub) : la plus récente publiée
+     * (ni brouillon ni préversion) qui a un APK installable, avec l'historique des notes.
+     */
+    fun parseReleases(repo: String, name: String, description: String, arr: JSONArray, abis: List<String>, packageOf: (String) -> String?): RemoteApp? {
+        val published = (0 until arr.length()).map { arr.getJSONObject(it) }
+            .filter { !it.optBoolean("draft") && !it.optBoolean("prerelease") && it.optString("tag_name").isNotBlank() }
+            .sortedWith { a, b -> Versions.compare(b.optString("tag_name"), a.optString("tag_name")) }
+        val latest = published.firstOrNull { r ->
+            val assets = r.optJSONArray("assets") ?: JSONArray()
+            pickApk((0 until assets.length()).map { assets.getJSONObject(it) }.map { Asset(it.optString("name"), "", 0) }, abis) != null
+        } ?: return null
+        val history = published.map { VersionNotes(it.optString("tag_name").removePrefix("v"), cleanNotes(it.optString("body"))) }
+        return parseRelease(repo, name, description, latest, abis, packageOf(latest.optString("tag_name")))?.copy(history = history)
+    }
+
     /** Notes de version lisibles sans Markdown : puces « • », titres et gras retirés. */
     fun cleanNotes(md: String): String = md.replace("\r", "").lines().joinToString("\n") { l ->
         var t = l.trimEnd()
@@ -100,7 +127,8 @@ object CatalogJson {
         list.forEach { a ->
             put(JSONObject().put("repo", a.repo).put("name", a.name).put("description", a.description)
                 .put("package", a.packageName ?: JSONObject.NULL).put("version", a.version).put("notes", a.notes)
-                .put("apk", a.apkUrl).put("size", a.apkSize).put("published", a.published).put("page", a.page))
+                .put("apk", a.apkUrl).put("size", a.apkSize).put("published", a.published).put("page", a.page)
+                .put("history", JSONArray().apply { a.history.forEach { h -> put(JSONObject().put("v", h.version).put("n", h.notes)) } }))
         }
     }.toString()
 
@@ -110,7 +138,8 @@ object CatalogJson {
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             RemoteApp(o.optString("repo"), o.optString("name"), o.optString("description"),
                 if (o.isNull("package")) null else o.optString("package").ifBlank { null },
-                o.optString("version"), o.optString("notes"), o.optString("apk"), o.optLong("size"), o.optLong("published"), o.optString("page"))
+                o.optString("version"), o.optString("notes"), o.optString("apk"), o.optLong("size"), o.optLong("published"), o.optString("page"),
+                (o.optJSONArray("history") ?: JSONArray()).let { h -> (0 until h.length()).map { VersionNotes(h.getJSONObject(it).optString("v"), h.getJSONObject(it).optString("n")) } })
         }
     }
 }
