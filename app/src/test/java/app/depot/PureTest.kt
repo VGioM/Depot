@@ -111,4 +111,12 @@ class PureTest {
         // Plus d'un jour : relire par sécurité
         assertFalse(RepoCache.reusable(pushed, pushed, t + RepoCache.SETTLE_MS, t + RepoCache.SETTLE_MS + RepoCache.MAX_AGE_MS))
     }
+
+    @Test fun androidCandidates() {
+        fun repo(lang: String, vararg topics: String) = org.json.JSONObject().put("language", lang).put("topics", org.json.JSONArray(topics.toList()))
+        assertTrue(Releases.isAndroidCandidate(repo("Kotlin")))
+        assertFalse(Releases.isAndroidCandidate(repo("Rust")))
+        assertTrue(Releases.isAndroidCandidate(repo("Rust", "android", "rust")))
+        assertFalse(Releases.isAndroidCandidate(repo("Kotlin").put("fork", true)))
+    }
 }

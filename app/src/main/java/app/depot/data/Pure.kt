@@ -75,7 +75,9 @@ object Releases {
     /** Dépôts susceptibles d'être des applis Android (les autres ne sont pas interrogés). */
     fun isAndroidCandidate(repo: JSONObject): Boolean =
         !repo.optBoolean("fork") && !repo.optBoolean("archived") &&
-            repo.optString("language") in setOf("Kotlin", "Java", "Dart")
+            (repo.optString("language") in setOf("Kotlin", "Java", "Dart") ||
+                // Dépôt à plusieurs langages (appli Android + appli d'ordinateur en Rust…) : étiquette « android »
+                repo.optJSONArray("topics")?.let { t -> (0 until t.length()).any { t.optString(it) == "android" } } == true)
 
     /** Lit la réponse « dernière version » de GitHub. */
     fun parseRelease(repo: String, name: String, description: String, json: JSONObject, abis: List<String>, packageName: String?): RemoteApp? {
