@@ -123,8 +123,11 @@ object Releases {
 
 /** Quand relire les versions d'un dépôt (chaque lecture compte dans la limite de GitHub). */
 object RepoCache {
-    /** Délai pendant lequel une version peut encore arriver après un envoi (le script pousse, puis crée la version). */
-    const val SETTLE_MS = 10 * 60_000L
+    /**
+     * Délai pendant lequel une version peut encore arriver après un envoi : le script pousse, puis envoie
+     * l'APK (plus de 200 Mo pour Pellicule, long sur une connexion lente) et seulement alors publie la version.
+     */
+    const val SETTLE_MS = 60 * 60_000L
     /** Relecture de sécurité même sans envoi (version modifiée à la main sur GitHub). */
     const val MAX_AGE_MS = 24 * 3600_000L
 

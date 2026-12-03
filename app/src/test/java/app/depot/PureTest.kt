@@ -104,7 +104,7 @@ class PureTest {
         val t = java.time.Instant.parse(pushed).toEpochMilli()
         // Lue juste après l'envoi : la version peut ne pas être encore publiée → relire
         assertFalse(RepoCache.reusable(pushed, pushed, t + 60_000, t + 120_000))
-        // Lue 10 min après : valable
+        // Lue assez longtemps après : valable
         assertTrue(RepoCache.reusable(pushed, pushed, t + RepoCache.SETTLE_MS, t + RepoCache.SETTLE_MS + 1))
         // Nouvel envoi depuis : relire
         assertFalse(RepoCache.reusable(pushed, "2026-12-04T08:00:00Z", t + RepoCache.SETTLE_MS, t + RepoCache.SETTLE_MS + 1))
